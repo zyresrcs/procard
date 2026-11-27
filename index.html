@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>l8z4</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=6">
   <style>
     body {
       -webkit-user-select: none;
@@ -209,6 +209,24 @@
       </section>
 
     </section>
+
+    <section class="projects reveal r7" id="projects" hidden>
+      <h2 data-i18n="projects">Projects</h2>
+      <div class="slider">
+        <div class="track" id="track"></div>
+        <button class="ico fx s-btn s-prev" id="s-prev" data-i18n-aria="prev">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="ico fx s-btn s-next" id="s-next" data-i18n-aria="next">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="s-info">
+        <h3 id="s-title"></h3>
+        <p id="s-desc"></p>
+        <div class="s-tags" id="s-tags"></div>
+      </div>
+    </section>
   </main>
 
   <div class="cursor" id="cursor" aria-hidden="true"><div class="cross"></div></div>
@@ -219,8 +237,23 @@
     <video id="screamer-video" src="screamer.mp4" preload="auto"></video>
   </div>
 
+  <div class="modal" id="modal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="m-title">
+      <button type="button" class="ico fx modal-close" id="m-close" data-i18n-aria="close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="m-main"><img id="m-img" alt="" draggable="false"></div>
+      <div class="m-thumbs" id="m-thumbs"></div>
+      <div class="m-body">
+        <h3 id="m-title"></h3>
+        <p id="m-desc"></p>
+        <div class="s-tags" id="m-tags"></div>
+      </div>
+    </div>
+  </div>
+
   <audio id="audio" preload="auto"></audio>
-  <script src="script.js"></script>
+  <script src="script.js?v=5"></script>
   <script>
     const menu = document.getElementById('custom-context-menu');
     const screamerOverlay = document.getElementById('screamer-overlay');

@@ -1,0 +1,36 @@
+{
+  "songs": [
+    { "file": "song1.mp3", "title": "Foreign",  "artist": "lungskull" },
+    { "file": "song2.mp3", "title": "Too Much", "artist": "otuka" },
+    { "file": "song3.mp3", "title": "Scars",    "artist": "novulent" },
+    { "file": "song4.mp3", "title": "Cry",     "artist": "Cigarettes After Sex" },
+    { "file": "song5.mp3", "title": "Telephones",     "artist": "VACATIONS" },
+    { "file": "song6.mp3", "title": "а пока мне 16",     "artist": "v17" },
+    { "file": "song7.mp3", "title": "Met Her on the Internet",     "artist": "v17" }
+  ],
+  "showcases": [
+    {
+      "image": "idk.png",
+      "title": "iDk",
+      "description": "UI with a potassium API",
+      "details": "I'm making this project with a custom API I built using Potassium called iDkAPI. I haven't uploaded it yet because I'm still finishing my obfuscator, but all the logic is already done.",
+      "gallery": ["idk2.png", "idk3.png", "idk4.png"],
+      "buildWith": ["Winforms"]
+    },
+    {
+      "image": "anko.png",
+      "title": "Anko",
+      "description": "A quick side project with a few bugs—mostly abandoned now.",
+      "details": "With this UI, I got more practice building file lists and trying out a few designs that were new to me. The project is abandoned now, though it definitely had potential..",
+      "gallery": ["anko2.png"],
+      "buildWith": ["Winforms"]
+    },
+    {
+      "image": "psm.png",
+      "title": "Potassium Remake",
+      "description": "Just a remake of the 2025 Potassium UI",
+      "details": "It's simply the 2025 Potassium UI. It's my first remake and pretty simple—the only tricky part was making the file list; everything else was easy.",
+      "buildWith": ["Winforms"]
+    }
+  ]
+}
