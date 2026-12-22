@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>l8z4</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=8">
   <style>
     body {
       -webkit-user-select: none;
@@ -101,9 +101,7 @@
       100% { translate: 3px 5px; }
     }
 
-    #sorry-msg {
-      animation: none;
-    }
+    
     #custom-context-menu.sorry {
       font-size: 22px;
       transform: translate(-50%, -50%);
@@ -253,7 +251,7 @@
   </div>
 
   <audio id="audio" preload="auto"></audio>
-  <script src="script.js?v=5"></script>
+  <script src="script.js?v=7"></script>
   <script>
     const menu = document.getElementById('custom-context-menu');
     const screamerOverlay = document.getElementById('screamer-overlay');
@@ -292,6 +290,8 @@
     let screaming = false;
     let screamTimer = null;
     let calmTimer = null;
+    let ending = false;
+    let resumeMusic = false;
 
     screamerVideo.load();
 
@@ -307,8 +307,8 @@
       menu.textContent = text;
       menu.style.color = color;
       menu.style.setProperty('--shake', `${shake}px`);
-      menu.style.left = `${x}px`;
-      menu.style.top = `${y}px`;
+      menu.style.left = `${Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8))}px`;
+      menu.style.top = `${Math.max(8, y)}px`;
       menu.classList.add('show');
       restartPop();
       hideTimer = setTimeout(() => menu.classList.remove('show'), duration);
@@ -333,7 +333,9 @@
       menu.classList.remove('show');
       document.body.style.setProperty('--rage', 0);
 
-      try { if (typeof audio !== 'undefined' && !audio.paused) audio.dataset.wasPlaying = '1'; audio.volume = 0; } catch {}
+      clearTimeout(calmTimer);
+      resumeMusic = !audio.paused && !pausing;
+      audio.pause();
 
       screamerOverlay.classList.add('show');
       enterFullscreen();
@@ -352,12 +354,15 @@
     function endScreamer() {
       if (!screaming) return;
       screaming = false;
+      ending = true;
+      clearTimeout(screamTimer);
       screamerVideo.pause();
       screamerOverlay.classList.remove('show');
 
       setTimeout(() => {
         exitFullscreen();
-        try { if (typeof applyVolume === 'function') applyVolume(); } catch {}
+        ending = false;
+        if (resumeMusic) audio.play().catch(() => setPlayingUI(false));
         showMenu('sorry', '#5b418b', window.innerWidth / 2, window.innerHeight / 2, 0, SORRY_MS);
         menu.classList.add('sorry');
       }, 1400);
@@ -367,7 +372,7 @@
 
     document.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (screaming) return;
+      if (screaming || ending) return;
 
       clickCount++;
 
