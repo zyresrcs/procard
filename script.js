@@ -105,7 +105,7 @@ function shuffle(avoid) {
   }
   if (avoid !== undefined && order.length > 1 && order[0] === avoid) [order[0], order[1]] = [order[1], order[0]];
 }
-let fadeId = 0, switchId = 0, endFading = false, started = false, toastTimer;
+let fadeId = 0, switchId = 0, endFading = false, started = false, pausing = false, toastTimer;
 
 const applyVolume = () => { audio.volume = Math.max(0, Math.min(1, gain * master)); };
 const fmt = (s) => (isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
@@ -156,6 +156,7 @@ async function go(i) {
   const mine = ++switchId;
   if (started && !audio.paused) await fadeTo(0, FADE_OUT);
   if (mine !== switchId) return;
+  pausing = false;
 
   if (!order.length) shuffle();
   if (i >= order.length) { shuffle(index); i = 0; }
@@ -182,13 +183,17 @@ async function go(i) {
 
 async function togglePlay() {
   if (!started) return go(pos);
-  if (audio.paused) {
+  if (audio.paused || pausing) {
+    pausing = false;
     try { await audio.play(); } catch { return; }
     setPlayingUI(true);
     fadeTo(1, 600);
   } else {
+    pausing = true;
     setPlayingUI(false);
     await fadeTo(0, 400);
+    if (!pausing) return;
+    pausing = false;
     audio.pause();
   }
 }
@@ -214,6 +219,7 @@ bar.addEventListener('click', (e) => {
   if (!audio.duration) return;
   const r = bar.getBoundingClientRect();
   audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * audio.duration;
+  if (endFading) { endFading = false; fadeTo(1, 300); }
 });
 
 const paintVolume = () => volEl.style.setProperty('--v', `${volEl.value}%`);
@@ -221,8 +227,14 @@ volEl.addEventListener('input', () => { master = volEl.value / 100; applyVolume(
 paintVolume();
 
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && started) { e.preventDefault(); togglePlay(); }
+  if (e.code !== 'Space' || !started) return;
+  e.preventDefault();
+  if (!e.repeat && !screaming) togglePlay();
 });
+
+document.addEventListener('keyup', (e) => { if (e.code === 'Space' && started) e.preventDefault(); });
+$('enter').tabIndex = 0;
+$('enter').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter').click(); });
 
 $('enter').addEventListener('click', () => {
   $('enter').classList.add('hide');
@@ -310,7 +322,6 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
   })();
 }
 
-/* ---------- Projects: 3D card slider ---------- */
 const pick = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? (v[currentLang] || v.en || Object.values(v)[0] || '') : (v || '');
 
 dataReady.then(() => {
@@ -342,7 +353,7 @@ dataReady.then(() => {
       if (d > n / 2) d -= n;
       if (d < -n / 2) d += n;
       const a = Math.abs(d);
-      el.style.transform = `translate(-50%, -50%) translateX(${d * 62}%) translateZ(${-a * 150}px) rotateY(${-d * 40}deg)`;
+      el.style.transform = `translate(-50%, -50%) translateX(${d * 62}%) translateZ(${-a * 150}px) scale(${1 - a * 0.06})`;
       el.style.zIndex = 10 - a;
       el.style.opacity = a > 2 ? 0 : 1 - a * 0.3;
       el.style.pointerEvents = a > 2 ? 'none' : 'auto';
@@ -370,7 +381,6 @@ dataReady.then(() => {
   root.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hover = true; stop(); } });
   root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hover = false; start(); } });
 
-  /* ---- Modal de detalles ---- */
   const modal = $('modal'), mImg = $('m-img'), mThumbs = $('m-thumbs');
   let shots = [];
 
@@ -424,6 +434,7 @@ dataReady.then(() => {
     else openModal();
   });
   track.addEventListener('pointerdown', (e) => { dragX = e.clientX; moved = false; });
+  track.addEventListener('pointercancel', () => { dragX = null; });
   window.addEventListener('pointerup', (e) => {
     if (dragX === null) return;
     const dx = e.clientX - dragX;
@@ -434,7 +445,7 @@ dataReady.then(() => {
   $('s-next').addEventListener('click', () => show(cur + 1));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') return closeModal();
-    if (modalOpen) return;
+    if (modalOpen || e.target.matches('input')) return;
     if (e.key === 'ArrowLeft') show(cur - 1);
     if (e.key === 'ArrowRight') show(cur + 1);
   });
