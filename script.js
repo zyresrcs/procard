@@ -5,7 +5,7 @@ const dataReady = fetch(`data.json?v=${Date.now()}`, { cache: 'no-store' })
     TRACKS = (d.songs || []).map((x) => ({ src: x.file, title: x.title, artist: x.artist || '' }));
     SHOWCASES = d.showcases || [];
   })
-  .catch((err) => console.warn('No se pudo leer data.json (usa un servidor local):', err));
+  .catch((err) => console.warn('Could not load data.json (run a local server):', err));
 
 const VIEWS = { namespace: 'l8z4-site', key: 'visits', base: 139 };
 
@@ -58,14 +58,17 @@ function applyLang(code) {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = dict[el.dataset.i18n]; });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', dict[el.dataset.i18nAria]));
 
-  langMenu.querySelectorAll('li').forEach((li) => li.classList.toggle('active', li.dataset.code === code));
+  langMenu.querySelectorAll('button').forEach((item) => {
+    item.classList.toggle('active', item.dataset.code === code);
+    item.setAttribute('aria-current', item.dataset.code === code);
+  });
   store.set('l8z4_lang', code);
   window.dispatchEvent(new Event('langchange'));
 }
 
 function buildLangMenu() {
   langMenu.innerHTML = Object.entries(LANGS)
-    .map(([code, d]) => `<li role="menuitem" data-code="${code}">${d.name}<small>${code.toUpperCase()}</small></li>`)
+    .map(([code, d]) => `<li><button type="button" data-code="${code}">${d.name}<small>${code.toUpperCase()}</small></button></li>`)
     .join('');
 }
 
@@ -77,9 +80,9 @@ function toggleLang(open) {
 
 langBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleLang(); });
 langMenu.addEventListener('click', (e) => {
-  const li = e.target.closest('li');
-  if (!li) return;
-  applyLang(li.dataset.code);
+  const item = e.target.closest('button');
+  if (!item) return;
+  applyLang(item.dataset.code);
   toggleLang(false);
 });
 document.addEventListener('click', () => toggleLang(false));
@@ -91,7 +94,7 @@ applyLang(store.get('l8z4_lang') || 'en');
 const audio = $('audio');
 const titleEl = $('title'), artistEl = $('artist'), countEl = $('count');
 const fill = $('fill'), bar = $('bar'), curEl = $('cur'), durEl = $('dur');
-const toast = $('toast'), toastText = $('toast-text'), volEl = $('vol');
+const volEl = $('vol');
 
 const FADE_IN = 1800, FADE_OUT = 900;
 let index = 0, master = 0.6, gain = 0;
@@ -105,11 +108,10 @@ function shuffle(avoid) {
   }
   if (avoid !== undefined && order.length > 1 && order[0] === avoid) [order[0], order[1]] = [order[1], order[0]];
 }
-let fadeId = 0, switchId = 0, endFading = false, started = false, pausing = false, toastTimer;
+let fadeId = 0, switchId = 0, endFading = false, started = false, pausing = false;
 
 const applyVolume = () => { audio.volume = Math.max(0, Math.min(1, gain * master)); };
 const fmt = (s) => (isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
-const label = (t) => (t.artist ? `${t.title} — ${t.artist}` : t.title);
 
 function fadeTo(target, ms) {
   const id = ++fadeId, from = gain, t0 = performance.now();
@@ -128,13 +130,6 @@ function setPlayingUI(on) {
   document.body.classList.toggle('playing', on);
   $('i-play').toggleAttribute('hidden', on);
   $('i-pause').toggleAttribute('hidden', !on);
-}
-
-function showToast() {
-  toastText.textContent = label(TRACKS[index]);
-  toast.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 4000);
 }
 
 function updateInfo() {
@@ -177,7 +172,6 @@ async function go(i) {
   try { await audio.play(); setPlayingUI(true); }
   catch { setPlayingUI(false); return; }
 
-  showToast();
   fadeTo(1, FADE_IN);
 }
 
@@ -238,10 +232,27 @@ $('enter').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter'
 
 $('enter').addEventListener('click', () => {
   $('enter').classList.add('hide');
+  $('enter').blur();
   document.body.classList.add('entered');
-  setTimeout(() => document.body.classList.add('ready'), 3500);
   go(0);
 });
+
+const glows = [$('glow-a'), $('glow-b')];
+let glowIndex = 0, glowSrc = '';
+
+function setAmbient(src) {
+  if (!src || src === glowSrc) return;
+  glowSrc = src;
+  const img = new Image();
+  img.onload = () => {
+    if (glowSrc !== src) return;
+    glowIndex = 1 - glowIndex;
+    glows[glowIndex].style.backgroundImage = `url(${JSON.stringify(src)})`;
+    glows[glowIndex].classList.add('on');
+    glows[1 - glowIndex].classList.remove('on');
+  };
+  img.src = src;
+}
 
 const viewsEl = $('views-count');
 
@@ -311,7 +322,7 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
   document.addEventListener('mousedown', () => cursor.classList.add('down'));
   document.addEventListener('mouseup',   () => cursor.classList.remove('down'));
   document.addEventListener('mouseover', (e) => {
-    cursor.classList.toggle('hover', !!e.target.closest('a, button, li, .bar, input, #enter, .slide'));
+    cursor.classList.toggle('hover', !!e.target.closest('a, button, .bar, input, #enter, .slide'));
   });
 
   (function loop() {
@@ -328,13 +339,14 @@ dataReady.then(() => {
   const root = $('projects'), track = $('track'), desc = $('s-desc'), tags = $('s-tags'), ttl = $('s-title');
   const n = SHOWCASES.length;
   countEl.textContent = `1 / ${TRACKS.length}`;
-  if (!n) return;
+  if (!n) return setAmbient('avatar.jpg');
 
   root.hidden = false;
   track.innerHTML = SHOWCASES.map((s, i) =>
-    `<figure class="slide" data-i="${i}"><img src="${s.image}" alt="${s.title || ''}" draggable="false" loading="lazy"></figure>`
+    `<figure class="slide" data-i="${i}"><img src="${s.image}" alt="${s.title || ''}" draggable="false"></figure>`
   ).join('');
   const slides = [...track.children];
+  const offsets = [];
   let cur = 0, dragX = null, moved = false;
 
   function info() {
@@ -347,18 +359,31 @@ dataReady.then(() => {
       : '';
   }
 
+  function place(el, d) {
+    const depth = Math.abs(d);
+    el.style.transform = `translateX(${d * 104}%) scale(${d === 0 ? 1 : 0.9})`;
+    el.style.zIndex = 10 - depth;
+    el.style.opacity = d < 0 || d > 2 ? 0 : d === 0 ? 1 : 0.45;
+    el.style.pointerEvents = d < 0 || d > 2 ? 'none' : 'auto';
+    el.classList.toggle('active', d === 0);
+  }
+
   function layout() {
     slides.forEach((el, i) => {
-      let d = i - cur;
-      if (d > n / 2) d -= n;
-      if (d < -n / 2) d += n;
-      const a = Math.abs(d);
-      el.style.transform = `translate(-50%, -50%) translateX(${d * 62}%) translateZ(${-a * 150}px) scale(${1 - a * 0.06})`;
-      el.style.zIndex = 10 - a;
-      el.style.opacity = a > 2 ? 0 : 1 - a * 0.3;
-      el.style.pointerEvents = a > 2 ? 'none' : 'auto';
-      el.classList.toggle('active', d === 0);
+      let d = (i - cur + n) % n;
+      if (n > 2 && d === n - 1) d = -1;
+      const previous = offsets[i];
+      if (previous !== undefined && Math.abs(d - previous) > 1) {
+        el.style.transition = 'none';
+        place(el, d > previous ? d + 1 : d - 1);
+        el.style.opacity = 0;
+        void el.offsetWidth;
+        el.style.transition = '';
+      }
+      offsets[i] = d;
+      place(el, d);
     });
+    setAmbient(SHOWCASES[cur].image);
   }
 
   function show(i) {
@@ -369,7 +394,7 @@ dataReady.then(() => {
     start();
   }
 
-  const AUTO_MS = 4000;
+  const AUTO_MS = 6000;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let hover = false, timer, modalOpen = false;
   function stop() { clearInterval(timer); }
@@ -382,7 +407,7 @@ dataReady.then(() => {
   root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hover = false; start(); } });
 
   const modal = $('modal'), mImg = $('m-img'), mThumbs = $('m-thumbs');
-  let shots = [];
+  let shots = [], lastFocus = null;
 
   const tagsHTML = (s) => {
     const built = [].concat(s.buildWith || s.build_with || []);
@@ -412,11 +437,14 @@ dataReady.then(() => {
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
     modal.querySelector('.modal-card').scrollTop = 0;
+    lastFocus = document.activeElement;
+    setTimeout(() => $('m-close').focus({ preventScroll: true }), 60);
   }
   function closeModal() {
     if (!modalOpen) return;
     modalOpen = false;
     modal.classList.remove('open');
+    if (lastFocus) lastFocus.focus({ preventScroll: true });
     modal.setAttribute('aria-hidden', 'true');
     start();
   }
@@ -457,7 +485,167 @@ dataReady.then(() => {
   start();
 });
 
-/* 
-source by : l8z4 
-discord : https://discord.gg/cs7Jhuqaxd 
-*/
+const menu = document.getElementById('custom-context-menu');
+const screamerOverlay = document.getElementById('screamer-overlay');
+const screamerVideo = document.getElementById('screamer-video');
+let hideTimer = null;
+let clickCount = 0;
+
+const angryMessages = [
+  "source in my github ^_~",
+  "i already told you, it's in my github",
+  "the source is in my github. stop clicking",
+  "it's in my GITHUB, go look there...",
+  "i said it's in my github, why do you keep clicking?",
+  "there's nothing else here, it's all in my github",
+  "github.com/zyresrcs. go. now.",
+  "do you not read?? IT'S IN MY GITHUB",
+  "i'm not telling you again, it's in my github...",
+  "last time: MY. GITHUB.",
+  "you keep right clicking and it's STILL in my github",
+  "i'm getting really mad, source = github!!",
+  "GO TO MY GITHUB OR ELSE",
+  "im gonna scream u in the next right click"
+];
+
+function getRedColor(step, total) {
+  const r = 176 + Math.round((255 - 176) * (step / total));
+  const g = 152 - Math.round((152 - 40) * (step / total));
+  const b = 240 - Math.round((240 - 40) * (step / total));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+const MENU_MS = 1500;
+const SCREAM_MS = 1500;
+const SORRY_MS = 3000;
+const TRIGGER_AT = 15;
+let screaming = false;
+let screamTimer = null;
+let calmTimer = null;
+let ending = false;
+let resumeMusic = false;
+
+screamerVideo.load();
+
+function restartPop() {
+  menu.classList.remove('pop');
+  void menu.offsetWidth;
+  menu.classList.add('pop');
+}
+
+function showMenu(text, color, x, y, shake = 0, duration = MENU_MS) {
+  clearTimeout(hideTimer);
+  menu.classList.remove('sorry');
+  menu.textContent = text;
+  menu.style.color = color;
+  menu.style.setProperty('--shake', `${shake}px`);
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, y)}px`;
+  menu.classList.add('show');
+  restartPop();
+  hideTimer = setTimeout(() => menu.classList.remove('show'), duration);
+}
+
+function enterFullscreen() {
+  const el = screamerOverlay;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (req) { try { const p = req.call(el); if (p && p.catch) p.catch(() => {}); } catch {} }
+}
+
+function exitFullscreen() {
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!fs) return;
+  const ex = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+  if (ex) { try { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); } catch {} }
+}
+
+function startScreamer() {
+  screaming = true;
+  clickCount = 0;
+  menu.classList.remove('show');
+  document.body.style.setProperty('--rage', 0);
+
+  clearTimeout(calmTimer);
+  resumeMusic = !audio.paused && !pausing;
+  audio.pause();
+
+  screamerOverlay.classList.add('show');
+  enterFullscreen();
+
+  screamerVideo.pause();
+  screamerVideo.currentTime = 0;
+  screamerVideo.muted = false;
+  screamerVideo.volume = 1;
+  const p = screamerVideo.play();
+  if (p && p.catch) p.catch(() => {});
+
+  clearTimeout(screamTimer);
+  screamTimer = setTimeout(endScreamer, SCREAM_MS);
+}
+
+function endScreamer() {
+  if (!screaming) return;
+  screaming = false;
+  ending = true;
+  clearTimeout(screamTimer);
+  screamerVideo.pause();
+  screamerOverlay.classList.remove('show');
+
+  setTimeout(() => {
+    exitFullscreen();
+    ending = false;
+    if (resumeMusic) audio.play().catch(() => setPlayingUI(false));
+    showMenu('sorry', '#b098f0', window.innerWidth / 2, window.innerHeight / 2, 0, SORRY_MS);
+    menu.classList.add('sorry');
+  }, 1400);
+}
+
+screamerVideo.addEventListener('ended', endScreamer);
+
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (screaming || ending) return;
+
+  clickCount++;
+
+  if (clickCount >= TRIGGER_AT) {
+    startScreamer();
+    return;
+  }
+
+  clearTimeout(calmTimer);
+  calmTimer = setTimeout(() => {
+    clickCount = 0;
+    document.body.style.setProperty('--rage', 0);
+  }, 6000);
+
+  const index = Math.min(clickCount - 1, angryMessages.length - 1);
+  const last = angryMessages.length - 1;
+  document.body.style.setProperty('--rage', (index / last) * 0.9);
+  showMenu(
+    angryMessages[index],
+    getRedColor(index, last),
+    e.clientX + 10,
+    e.clientY - 30,
+    Math.round((index / last) * 6)
+  );
+});
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && screaming) endScreamer();
+});
+
+document.addEventListener('click', () => {
+  if (screaming) return;
+  clearTimeout(hideTimer);
+  menu.classList.remove('show');
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !screaming) {
+    clearTimeout(hideTimer);
+    menu.classList.remove('show');
+  }
+});
+
+// source by l8z4
