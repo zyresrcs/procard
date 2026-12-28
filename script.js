@@ -237,21 +237,144 @@ $('enter').addEventListener('click', () => {
   go(0);
 });
 
-const glows = [$('glow-a'), $('glow-b')];
-let glowIndex = 0, glowSrc = '';
+const DEFAULT_THEME = { background: 'rgb(20, 20, 20)', light: false, accent: null };
+let themesReady = null, themeRequest = 0;
 
-function setAmbient(src) {
-  if (!src || src === glowSrc) return;
-  glowSrc = src;
-  const img = new Image();
-  img.onload = () => {
-    if (glowSrc !== src) return;
-    glowIndex = 1 - glowIndex;
-    glows[glowIndex].style.backgroundImage = `url(${JSON.stringify(src)})`;
-    glows[glowIndex].classList.add('on');
-    glows[1 - glowIndex].classList.remove('on');
+const toLinear = (v) => {
+  v /= 255;
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+};
+
+function toOklab(red, green, blue) {
+  const r = toLinear(red), g = toLinear(green), b = toLinear(blue);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return {
+    lightness: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   };
-  img.src = src;
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (new URL(src, location.href).origin !== location.origin) img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function readTheme(img) {
+  const BINS = 36, MIN_CHROMA = 0.045, MIN_LIGHTNESS = 0.25, MIN_SHARE = 0.0002, MIN_BLOCKS = 6;
+  const width = img.naturalWidth, height = img.naturalHeight;
+  const block = Math.max(4, Math.round(width / 240));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const { data } = ctx.getImageData(0, 0, width, height);
+
+  const bins = Array.from({ length: BINS }, () => ({ a: 0, b: 0, weight: 0 }));
+  const area = block * block;
+  const surfaces = new Map();
+  let total = 0, colored = 0;
+
+  for (let y = 0; y + block <= height; y += block) {
+    for (let x = 0; x + block <= width; x += block) {
+      let r = 0, g = 0, b = 0, solid = true;
+      for (let dy = 0; dy < block && solid; dy++) {
+        for (let dx = 0; dx < block; dx++) {
+          const i = ((y + dy) * width + x + dx) * 4;
+          if (data[i + 3] < 200) { solid = false; break; }
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+        }
+      }
+      if (!solid) continue;
+      total++;
+      r /= area;
+      g /= area;
+      b /= area;
+
+      const key = `${Math.round(r / 6)},${Math.round(g / 6)},${Math.round(b / 6)}`;
+      const surface = surfaces.get(key) || { r: 0, g: 0, b: 0, count: 0 };
+      surface.r += r;
+      surface.g += g;
+      surface.b += b;
+      surface.count++;
+      surfaces.set(key, surface);
+
+      const color = toOklab(r, g, b);
+      const chroma = Math.hypot(color.a, color.b);
+      if (chroma < MIN_CHROMA || color.lightness < MIN_LIGHTNESS) continue;
+      colored++;
+
+      const turn = (Math.atan2(color.b, color.a) / (2 * Math.PI) + 1) % 1;
+      const bin = bins[Math.floor(turn * BINS) % BINS];
+      bin.a += color.a * chroma ** 2;
+      bin.b += color.b * chroma ** 2;
+      bin.weight += chroma ** 2;
+    }
+  }
+
+  if (!surfaces.size) return DEFAULT_THEME;
+
+  const main = [...surfaces.values()].reduce((best, item) => (item.count > best.count ? item : best));
+  const [red, green, blue] = [main.r, main.g, main.b].map((v) => Math.round(v / main.count));
+  const base = toOklab(red, green, blue);
+  const theme = { background: `rgb(${red}, ${green}, ${blue})`, light: base.lightness > 0.6, accent: null };
+  if (colored < MIN_BLOCKS || colored / total < MIN_SHARE) return theme;
+
+  const groups = bins.map((bin, i) => {
+    const near = [bins[(i + BINS - 1) % BINS], bin, bins[(i + 1) % BINS]];
+    const add = (key) => near.reduce((sum, item) => sum + item[key], 0);
+    return { a: add('a'), b: add('b'), weight: add('weight') };
+  });
+
+  const top = groups.reduce((best, item) => (item.weight > best.weight ? item : best));
+  const chroma = Math.min(0.15, Math.max(0.09, Math.hypot(top.a, top.b) / top.weight));
+  const hue = (Math.atan2(top.b, top.a) * 180 / Math.PI + 360) % 360;
+  const sameAsBase = Math.hypot(base.a, base.b) > 0.045
+    && Math.cos((hue * Math.PI / 180) - Math.atan2(base.b, base.a)) > 0.9;
+  if (!sameAsBase) theme.accent = `oklch(${theme.light ? 0.45 : 0.8} ${chroma.toFixed(3)} ${hue.toFixed(1)})`;
+  return theme;
+}
+
+function colorIsLight(color) {
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return toOklab(r, g, b).lightness > 0.6;
+}
+
+async function buildTheme(project) {
+  let theme = DEFAULT_THEME;
+  try { theme = readTheme(await loadImage(project.image)); } catch {}
+  if (project.color && CSS.supports('color', project.color)) {
+    theme = { ...theme, background: project.color, light: colorIsLight(project.color) };
+  }
+  if (project.accent && CSS.supports('color', project.accent)) theme = { ...theme, accent: project.accent };
+  return theme;
+}
+
+async function applyProjectTheme(i) {
+  const request = ++themeRequest;
+  themesReady = themesReady || SHOWCASES.map(buildTheme);
+  const { background, light, accent } = await themesReady[i];
+  if (request !== themeRequest) return;
+  const text = light ? '#141414' : '#f4f4f4';
+  const root = document.documentElement.style;
+  root.setProperty('--tint', background);
+  root.setProperty('--text', text);
+  root.setProperty('--accent', accent || text);
+  document.querySelector('meta[name="theme-color"]').content = background;
 }
 
 const viewsEl = $('views-count');
@@ -339,7 +462,7 @@ dataReady.then(() => {
   const root = $('projects'), track = $('track'), desc = $('s-desc'), tags = $('s-tags'), ttl = $('s-title');
   const n = SHOWCASES.length;
   countEl.textContent = `1 / ${TRACKS.length}`;
-  if (!n) return setAmbient('avatar.jpg');
+  if (!n) return;
 
   root.hidden = false;
   track.innerHTML = SHOWCASES.map((s, i) =>
@@ -360,12 +483,10 @@ dataReady.then(() => {
   }
 
   function place(el, d) {
-    const depth = Math.abs(d);
-    el.style.transform = `translateX(${d * 104}%) scale(${d === 0 ? 1 : 0.9})`;
-    el.style.zIndex = 10 - depth;
-    el.style.opacity = d < 0 || d > 2 ? 0 : d === 0 ? 1 : 0.45;
-    el.style.pointerEvents = d < 0 || d > 2 ? 'none' : 'auto';
+    const visible = d >= 0 && d <= 2;
+    el.style.setProperty('--d', d);
     el.classList.toggle('active', d === 0);
+    el.classList.toggle('off', !visible);
   }
 
   function layout() {
@@ -376,14 +497,14 @@ dataReady.then(() => {
       if (previous !== undefined && Math.abs(d - previous) > 1) {
         el.style.transition = 'none';
         place(el, d > previous ? d + 1 : d - 1);
-        el.style.opacity = 0;
+        el.classList.add('off');
         void el.offsetWidth;
         el.style.transition = '';
       }
       offsets[i] = d;
       place(el, d);
     });
-    setAmbient(SHOWCASES[cur].image);
+    applyProjectTheme(cur);
   }
 
   function show(i) {
