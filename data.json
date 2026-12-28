@@ -18,6 +18,14 @@
       "buildWith": ["Winforms"]
     },
     {
+      "image": "vanity.png",
+      "title": "Vanity",
+      "description": "Based on an older fake paid executor project I made",
+      "details": "I started Vanity in mid-2025 when executors were first making a comeback.",
+      "gallery": ["vanity2.png", "vanity3.png", "vanity4.png"],
+      "buildWith": ["Tauri"]
+    },
+    {
       "image": "anko.png",
       "title": "Anko",
       "description": "A quick side project with a few bugs—mostly abandoned now.",
